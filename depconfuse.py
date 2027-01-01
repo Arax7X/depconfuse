@@ -105,12 +105,36 @@ def read_package_lock(text):
     return sorted(names)
 
 
+def read_pyproject(text):
+    """Every package a pyproject.toml asks for, whether it uses the standard tables or Poetry's."""
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10
+        import tomli as tomllib
+    data = tomllib.loads(text)
+    project = as_dict(data.get("project"))
+    lists = [project.get("dependencies"), as_dict(data.get("build-system")).get("requires"),
+             *as_dict(project.get("optional-dependencies")).values(), *as_dict(data.get("dependency-groups")).values()]
+    lines = [item for group in lists if isinstance(group, list) for item in group if isinstance(item, str)]
+    names = read_requirements("\n".join(lines))[0]
+    poetry = as_dict(as_dict(data.get("tool")).get("poetry"))
+    tables = [poetry.get("dependencies"), *(as_dict(g).get("dependencies") for g in as_dict(poetry.get("group")).values())]
+    for table in tables:
+        for name, spec in as_dict(table).items():
+            # Path, git and URL dependencies are never fetched by name.
+            if name != "python" and not as_dict(spec).keys() & {"path", "git", "url"}:
+                names.append(name)
+    return list(dict.fromkeys(names))
+
+
 def check(path, internal, lookup=exists):
     """Return (severity, package, problem) for one manifest."""
     text = path.read_text(encoding="utf-8")
     npm = path.name.endswith(".json")
     if path.name == "package-lock.json":
         names, extra = read_package_lock(text), False
+    elif path.name == "pyproject.toml":
+        names, extra = read_pyproject(text), False
     elif npm:
         names, extra = read_package_json(text), False
     else:
@@ -136,7 +160,7 @@ def check(path, internal, lookup=exists):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="depconfuse", description=__doc__)
-    parser.add_argument("manifests", nargs="+", help="requirements*.txt or package.json files")
+    parser.add_argument("manifests", nargs="+", help="requirements*.txt, pyproject.toml, package.json or package-lock.json files")
     parser.add_argument("--internal", action="append", required=True,
                         help="name or pattern of your private packages, such as 'acme-*' (repeatable)")
     parser.add_argument("--json", action="store_true")
