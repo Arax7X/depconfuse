@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reads `pyproject.toml`, including optional dependencies, dependency groups and Poetry tables.
 - Files pulled in with `-r` are now checked too; their packages were skipped before.
 - Lock files from npm 6 and older are read; before, they reported nothing.
 - A package file with an unexpected shape gives an error message instead of a crash.
