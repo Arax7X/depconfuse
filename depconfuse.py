@@ -185,16 +185,27 @@ def check(path, internal, lookup=exists):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="depconfuse", description=__doc__)
     parser.add_argument("manifests", nargs="+", help="requirements*.txt, pyproject.toml, package.json, package-lock.json or yarn.lock files")
-    parser.add_argument("--internal", action="append", required=True,
+    parser.add_argument("--internal", action="append", default=[],
                         help="name or pattern of your private packages, such as 'acme-*' (repeatable)")
+    parser.add_argument("--internal-file", help="file with one private name or pattern per line, # for comments")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
+    internal = list(args.internal)
+    if args.internal_file:
+        try:
+            lines = Path(args.internal_file).read_text(encoding="utf-8-sig").splitlines()
+        except (OSError, UnicodeDecodeError) as error:
+            parser.error(str(error))
+        internal += [p for p in (line.split("#")[0].strip() for line in lines) if p]
+    if not internal:
+        # With no names there is nothing to compare, and "0 findings" would mislead.
+        parser.error("give --internal or --internal-file")
     results = []
     try:
         for name in args.manifests:
             results += [{"file": name, "severity": s, "package": p, "problem": m}
-                        for s, p, m in check(Path(name), args.internal)]
+                        for s, p, m in check(Path(name), internal)]
     except (OSError, ValueError) as error:
         print(f"depconfuse: {error}", file=sys.stderr)
         return 2
