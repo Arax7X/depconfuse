@@ -42,5 +42,13 @@ class OddFileTest(unittest.TestCase):
         self.assertEqual(run("package-lock.json", '{"packages": {"node_modules/acme-a": 0}}')[0][1], "acme-a")
 
 
+class OldLockFileTest(unittest.TestCase):
+    def test_an_npm_6_lock_file_is_read_with_its_nested_packages(self):
+        lock = ('{"lockfileVersion": 1, "dependencies": {"left": {"version": "1.0.0",'
+                ' "dependencies": {"acme-deep": {"version": "2.0.0"}}},'
+                ' "acme-local": {"version": "file:../local"}}}')
+        self.assertEqual([p for _, p, _ in run("package-lock.json", lock)], ["acme-deep"])
+
+
 if __name__ == "__main__":
     unittest.main()

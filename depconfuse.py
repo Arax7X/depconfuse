@@ -69,11 +69,21 @@ def read_package_json(text):
 
 def read_package_lock(text):
     """Every installed package, including the ones your dependencies pull in."""
+    data = json_object(text)
     names = set()
-    for key, entry in as_dict(json_object(text).get("packages")).items():
+    for key, entry in as_dict(data.get("packages")).items():
         entry = as_dict(entry)
         if "node_modules/" in key and not entry.get("link"):
             names.add(entry.get("name") or key.rsplit("node_modules/", 1)[1])
+    # Lock files written by npm 6 and older have a tree of "dependencies" instead.
+    if "packages" not in data:
+        waiting = [as_dict(data.get("dependencies"))]
+        while waiting:
+            for name, entry in waiting.pop().items():
+                entry = as_dict(entry)
+                if not re.match(r"(file:|link:|git|https?:)", str(entry.get("version", ""))):
+                    names.add(name)
+                waiting.append(as_dict(entry.get("dependencies")))
     return sorted(names)
 
 

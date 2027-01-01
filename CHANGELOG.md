@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Lock files from npm 6 and older are read; before, they reported nothing.
 - A package file with an unexpected shape gives an error message instead of a crash.
 - Redirected output on Windows no longer crashes on names with letters outside its codepage.
 - Cutting the output short, as with `| head`, no longer ends in an error.
