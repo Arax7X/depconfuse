@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Find private package names that someone else could publish, or already has, on a public registry."""
+import argparse
+import fnmatch
+import json
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+__version__ = "0.1.0"
+URLS = {"pypi": "https://pypi.org/pypi/{}/json", "npm": "https://registry.npmjs.org/{}"}
+
+
+def exists(ecosystem, name):
+    url = URLS[ecosystem].format(urllib.parse.quote(name, safe="@"))
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=15):
+            return True
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return False
+        raise
+
+
+def normal(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def read_requirements(text):
+    """Package names, and whether an extra index is configured."""
+    names, extra = [], False
+    for line in text.splitlines():
+        line = line.split(" #")[0].strip()
+        if line.startswith("--extra-index-url"):
+            extra = True
+        if not line or line.startswith(("#", "-")) or "://" in line:
+            continue
+        match = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", line)
+        if match:
+            names.append(match.group())
+    return names, extra
+
+
+def read_package_json(text):
+    data = json.loads(text)
+    names = []
+    for field in ("dependencies", "devDependencies", "optionalDependencies"):
+        for name, version in (data.get(field) or {}).items():
+            # Local, git and URL dependencies are never fetched by name.
+            if not re.match(r"(file:|link:|workspace:|git|https?:)", str(version)):
+                names.append(name)
+    return names
+
+
+def check(path, internal, lookup=exists):
+    """Return (severity, package, problem) for one manifest."""
+    text = path.read_text(encoding="utf-8")
+    npm = path.name.endswith(".json")
+    names, extra = (read_package_json(text), False) if npm else read_requirements(text)
+    ecosystem = "npm" if npm else "pypi"
+    found = []
+    if extra:
+        found.append(("high", "--extra-index-url",
+                      "pip picks the highest version from any index, so a public copy can win; use one --index-url"))
+    for name in names:
+        plain = name if npm else normal(name)
+        if not any(fnmatch.fnmatch(plain.lower(), p.lower() if npm else normal(p)) for p in internal):
+            continue
+        if lookup(ecosystem, plain):
+            found.append(("high", name, f"also exists on the public {ecosystem} registry; check who owns it"))
+        else:
+            # A scope belongs to one account, so nobody else can publish under one you own.
+            severity = "low" if npm and name.startswith("@") else "medium"
+            advice = "check that your organisation owns the scope" if severity == "low" else "reserve the name"
+            found.append((severity, name, f"not on the public {ecosystem} registry; {advice}"))
+    return found
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="depconfuse", description=__doc__)
+    parser.add_argument("manifests", nargs="+", help="requirements*.txt or package.json files")
+    parser.add_argument("--internal", action="append", required=True,
+                        help="name or pattern of your private packages, such as 'acme-*' (repeatable)")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--version", action="version", version=__version__)
+    args = parser.parse_args(argv)
+    results = []
+    try:
+        for name in args.manifests:
+            results += [{"file": name, "severity": s, "package": p, "problem": m}
+                        for s, p, m in check(Path(name), args.internal)]
+    except (OSError, ValueError) as error:
+        print(f"depconfuse: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        for r in results:
+            print(f"[{r['severity']}] {r['file']}: {r['package']} {r['problem']}")
+        print(f"{len(results)} finding(s)")
+    return 1 if any(r["severity"] == "high" for r in results) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
