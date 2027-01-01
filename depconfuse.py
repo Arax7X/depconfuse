@@ -45,6 +45,24 @@ def read_requirements(text):
     return names, extra
 
 
+def read_requirement_files(path, seen=None):
+    """Like read_requirements, following the files that -r pulls in."""
+    seen = set() if seen is None else seen
+    seen.add(path.resolve())
+    text = path.read_text(encoding="utf-8-sig")
+    names, extra = read_requirements(text)
+    for line in text.splitlines():
+        match = re.match(r"\s*(?:-r\s*|--requirement(?:\s+|=))([^\s#]+)", line)
+        if not match or "://" in match[1]:
+            continue
+        inner = path.parent / match[1]
+        if inner.resolve() not in seen:
+            more, also = read_requirement_files(inner, seen)
+            names += more
+            extra = extra or also
+    return names, extra
+
+
 def json_object(text):
     data = json.loads(text)
     if not isinstance(data, dict):
@@ -93,8 +111,10 @@ def check(path, internal, lookup=exists):
     npm = path.name.endswith(".json")
     if path.name == "package-lock.json":
         names, extra = read_package_lock(text), False
+    elif npm:
+        names, extra = read_package_json(text), False
     else:
-        names, extra = (read_package_json(text), False) if npm else read_requirements(text)
+        names, extra = read_requirement_files(path)
     ecosystem = "npm" if npm else "pypi"
     found = []
     if extra:
