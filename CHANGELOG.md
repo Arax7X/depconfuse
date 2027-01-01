@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A file nested too deeply to read is reported instead of crashing.
 - `--internal-file` keeps the list of private names in one place.
 - Reads `yarn.lock`.
 - Reads `pyproject.toml`, including optional dependencies, dependency groups and Poetry tables.
