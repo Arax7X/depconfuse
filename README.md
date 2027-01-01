@@ -19,7 +19,7 @@ depconfuse package.json --internal '@acme/*'
 
 ## What it does
 
-Reads requirements files and package.json. It asks PyPI or npm whether each private name exists, and warns about `--extra-index-url`. The names you mark as private are sent to those registries.
+Reads `requirements*.txt` (following `-r`), `pyproject.toml`, `package.json`, `package-lock.json` and `yarn.lock`. Keep your private names in a file and pass it with `--internal-file`, as in `depconfuse pyproject.toml --internal-file private.txt`. It asks PyPI or npm whether each private name exists, and warns about `--extra-index-url`. The names you mark as private are sent to those registries.
 
 ## Licence
 
