@@ -33,5 +33,14 @@ class DepconfuseTest(unittest.TestCase):
         self.assertEqual([p for _, p, _ in run("package-lock.json", text)], ["acme-log"])
 
 
+class OddFileTest(unittest.TestCase):
+    def test_wrong_shapes_are_handled(self):
+        for name in ("package.json", "package-lock.json"):
+            with self.assertRaises(ValueError):
+                run(name, "null")
+        self.assertEqual(run("package.json", '{"dependencies": "x"}'), [])
+        self.assertEqual(run("package-lock.json", '{"packages": {"node_modules/acme-a": 0}}')[0][1], "acme-a")
+
+
 if __name__ == "__main__":
     unittest.main()

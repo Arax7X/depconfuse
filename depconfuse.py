@@ -45,11 +45,22 @@ def read_requirements(text):
     return names, extra
 
 
-def read_package_json(text):
+def json_object(text):
     data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("not a package file: the top level is not a JSON object")
+    return data
+
+
+def as_dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def read_package_json(text):
+    data = json_object(text)
     names = []
     for field in ("dependencies", "devDependencies", "optionalDependencies"):
-        for name, version in (data.get(field) or {}).items():
+        for name, version in as_dict(data.get(field)).items():
             # Local, git and URL dependencies are never fetched by name.
             if not re.match(r"(file:|link:|workspace:|git|https?:)", str(version)):
                 names.append(name)
@@ -59,7 +70,8 @@ def read_package_json(text):
 def read_package_lock(text):
     """Every installed package, including the ones your dependencies pull in."""
     names = set()
-    for key, entry in (json.loads(text).get("packages") or {}).items():
+    for key, entry in as_dict(json_object(text).get("packages")).items():
+        entry = as_dict(entry)
         if "node_modules/" in key and not entry.get("link"):
             names.add(entry.get("name") or key.rsplit("node_modules/", 1)[1])
     return sorted(names)
