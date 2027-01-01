@@ -55,11 +55,23 @@ def read_package_json(text):
     return names
 
 
+def read_package_lock(text):
+    """Every installed package, including the ones your dependencies pull in."""
+    names = set()
+    for key, entry in (json.loads(text).get("packages") or {}).items():
+        if "node_modules/" in key and not entry.get("link"):
+            names.add(entry.get("name") or key.rsplit("node_modules/", 1)[1])
+    return sorted(names)
+
+
 def check(path, internal, lookup=exists):
     """Return (severity, package, problem) for one manifest."""
     text = path.read_text(encoding="utf-8")
     npm = path.name.endswith(".json")
-    names, extra = (read_package_json(text), False) if npm else read_requirements(text)
+    if path.name == "package-lock.json":
+        names, extra = read_package_lock(text), False
+    else:
+        names, extra = (read_package_json(text), False) if npm else read_requirements(text)
     ecosystem = "npm" if npm else "pypi"
     found = []
     if extra:

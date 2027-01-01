@@ -28,6 +28,10 @@ class DepconfuseTest(unittest.TestCase):
         text = '{"dependencies": {"@acme/ui": "^1", "acme-local": "file:../x", "react": "18"}}'
         self.assertEqual([(s, p) for s, p, _ in run("package.json", text)], [("low", "@acme/ui")])
 
+    def test_lock_file(self):
+        text = '{"packages": {"": {}, "node_modules/react": {}, "node_modules/a/node_modules/acme-log": {}}}'
+        self.assertEqual([p for _, p, _ in run("package-lock.json", text)], ["acme-log"])
+
 
 if __name__ == "__main__":
     unittest.main()
