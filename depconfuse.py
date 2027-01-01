@@ -3,6 +3,7 @@
 import argparse
 import fnmatch
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -116,5 +117,17 @@ def main(argv=None):
     return 1 if any(r["severity"] == "high" for r in results) else 0
 
 
+def run():
+    """main(), but quiet when the reader of a pipe stops early, as `head` does."""
+    try:
+        code = main()
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:
+        # Send what is still buffered nowhere, so that exiting stays quiet too.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 141
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())
