@@ -105,6 +105,28 @@ def read_package_lock(text):
     return sorted(names)
 
 
+def read_yarn_lock(text):
+    """Package names in a yarn.lock, from Yarn 1 or later."""
+    names = {}
+    for line in text.splitlines():
+        if not line or line[0] in " #" or not line.endswith(":") or line.startswith("__metadata"):
+            continue
+        spec = line[:-1].split(",")[0].strip().strip('"')
+        at = spec.find("@", 1)
+        if at < 1:
+            continue
+        name, version = spec[:at], spec[at + 1:]
+        if version.startswith("npm:"):
+            # "alias@npm:real@1" installs the package called "real".
+            real = version[4:]
+            cut = real.find("@", 1)
+            name = real[:cut] if cut > 0 else name
+        elif re.match(r"(file:|link:|workspace:|portal:|patch:|git|https?:)", version):
+            continue
+        names[name] = None
+    return list(names)
+
+
 def read_pyproject(text):
     """Every package a pyproject.toml asks for, whether it uses the standard tables or Poetry's."""
     try:
@@ -130,9 +152,11 @@ def read_pyproject(text):
 def check(path, internal, lookup=exists):
     """Return (severity, package, problem) for one manifest."""
     text = path.read_text(encoding="utf-8")
-    npm = path.name.endswith(".json")
+    npm = path.name.endswith(".json") or path.name == "yarn.lock"
     if path.name == "package-lock.json":
         names, extra = read_package_lock(text), False
+    elif path.name == "yarn.lock":
+        names, extra = read_yarn_lock(text), False
     elif path.name == "pyproject.toml":
         names, extra = read_pyproject(text), False
     elif npm:
@@ -160,7 +184,7 @@ def check(path, internal, lookup=exists):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="depconfuse", description=__doc__)
-    parser.add_argument("manifests", nargs="+", help="requirements*.txt, pyproject.toml, package.json or package-lock.json files")
+    parser.add_argument("manifests", nargs="+", help="requirements*.txt, pyproject.toml, package.json, package-lock.json or yarn.lock files")
     parser.add_argument("--internal", action="append", required=True,
                         help="name or pattern of your private packages, such as 'acme-*' (repeatable)")
     parser.add_argument("--json", action="store_true")
