@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `--internal-file` keeps the list of private names in one place.
 - Reads `yarn.lock`.
 - Reads `pyproject.toml`, including optional dependencies, dependency groups and Poetry tables.
 - Files pulled in with `-r` are now checked too; their packages were skipped before.
