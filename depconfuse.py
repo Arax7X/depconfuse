@@ -206,7 +206,7 @@ def main(argv=None):
         for name in args.manifests:
             results += [{"file": name, "severity": s, "package": p, "problem": m}
                         for s, p, m in check(Path(name), internal)]
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         print(f"depconfuse: {error}", file=sys.stderr)
         return 2
     if args.json:
